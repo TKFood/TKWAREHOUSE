@@ -461,7 +461,7 @@ namespace TKWAREHOUSE
             }
 
 
-            FASTSQL.AppendFormat(@"   ");
+            FASTSQL.AppendFormat(@"   "); 
 
             return FASTSQL.ToString();
         }
