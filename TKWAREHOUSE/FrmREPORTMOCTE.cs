@@ -468,7 +468,7 @@ namespace TKWAREHOUSE
 
         public void SETFASTREPORT2(string MOCTA001002)
         {
-
+             
             string SQL;
             report1 = new Report();
             report1.Load(@"REPORT\分開領料.frx"); 
