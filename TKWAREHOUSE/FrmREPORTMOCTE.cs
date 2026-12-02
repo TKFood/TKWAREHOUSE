@@ -464,9 +464,9 @@ namespace TKWAREHOUSE
             FASTSQL.AppendFormat(@"   "); 
 
             return FASTSQL.ToString();  
-        }
+        } 
 
-        public void SETFASTREPORT2(string MOCTA001002)
+        public void SETFASTREPORT2(string MOCTA001002) 
         {
              
             string SQL;
