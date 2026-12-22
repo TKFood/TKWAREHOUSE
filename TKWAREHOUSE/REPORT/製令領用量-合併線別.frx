@@ -1,0 +1,65 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Report ScriptLanguage="CSharp" ReportInfo.Created="12/22/2026 08:50:07" ReportInfo.Modified="12/22/2026 11:13:31" ReportInfo.CreatorVersion="2017.4.1.0">
+  <Dictionary>
+    <MsSqlDataConnection Name="Connection" ConnectionString="rijcmlqHwzMSgwTFaHpjtG3vsOj8Zy6q+uhwpDsytgWqwZQZyEQUQyQ022aWUGqU90pHzzNS8V+op55d8q+MyIM1gh0M9zlGOgK4zWs8Nahyki0xHW6v1SoNjLsQ40hUEIevZodc4nZn1VMr9PyrOeyOFQcW49yN37Wommt8wACdM4FKHAeO5qqwIh8UI3n9QTXxqWwME9guPZeVHcxmPfE8l/qCA==">
+      <TableDataSource Name="Table" DataType="System.Int32" Enabled="true" SelectCommand="--20261222桶數要依口味加總，手粉、低筋、中筋、二砂、細砂、特砂、糖粉算當日總數量kg&#13;&#10;&#13;&#10;DECLARE @SDATE VARCHAR(8) = '20261222';&#13;&#10;DECLARE @EDATE VARCHAR(8) = '20261222';&#13;&#10;&#13;&#10;SELECT&#13;&#10;    MOCTB.TB003              AS 材料品號&#13;&#10;    ,MOCTB.TB012              AS 材料品名&#13;&#10;    ,SUM(CASE WHEN BOMMD.MD006 &gt; 0&#13;&#10;              THEN ISNULL(BOMMD.MD006 / NULLIF(BOMMD.MD007, 0) * (1 + ISNULL(BOMMD.MD008, 0)), 0)&#13;&#10;              ELSE 0 END)     AS BOM用量&#13;&#10;    ,ISNULL(BOMMD.MD004, '')  AS 材料單位&#13;&#10;FROM [TK].dbo.MOCTA&#13;&#10;INNER JOIN [TK].dbo.CMSMD&#13;&#10;        ON CMSMD.MD001 = MOCTA.TA021&#13;&#10;INNER JOIN [TK].dbo.MOCTB&#13;&#10;        ON MOCTB.TB001 = MOCTA.TA001&#13;&#10;       AND MOCTB.TB002 = MOCTA.TA002&#13;&#10;INNER JOIN [TK].dbo.BOMMC&#13;&#10;        ON BOMMC.MC001 = MOCTA.TA006&#13;&#10;LEFT JOIN [TK].dbo.BOMMD&#13;&#10;        ON BOMMD.MD001 = MOCTA.TA006&#13;&#10;       AND BOMMD.MD003 = MOCTB.TB003&#13;&#10;WHERE MOCTA.TA003 &gt;= @SDATE&#13;&#10;  AND MOCTA.TA003 &lt;= @EDATE&#13;&#10;  AND CMSMD.MD002 IN ('製一線', '製二線', '手工線')&#13;&#10;  AND MOCTB.TB003 LIKE '1%'&#13;&#10;  AND EXISTS (&#13;&#10;        SELECT 1&#13;&#10;        FROM [TK].dbo.INVMB&#13;&#10;        WHERE INVMB.MB001 = MOCTB.TB003&#13;&#10;          AND INVMB.MB002 NOT LIKE '%暫停%'&#13;&#10;          AND INVMB.MB002 NOT LIKE '%過篩%'&#13;&#10;          AND INVMB.MB002 NOT LIKE '%奶粉%'&#13;&#10;          AND (   INVMB.MB002 LIKE '%手粉%'&#13;&#10;               OR INVMB.MB002 LIKE '%低筋%'&#13;&#10;               OR INVMB.MB002 LIKE '%中筋%'&#13;&#10;               OR INVMB.MB002 LIKE '%二砂%'&#13;&#10;               OR INVMB.MB002 LIKE '%細砂%'&#13;&#10;               OR INVMB.MB002 LIKE '%特砂%'&#13;&#10;               OR INVMB.MB002 LIKE '%糖粉%')&#13;&#10;      )&#13;&#10;GROUP BY&#13;&#10;    MOCTB.TB003&#13;&#10;    ,MOCTB.TB012&#13;&#10;    ,ISNULL(BOMMD.MD004, '')&#13;&#10;ORDER BY&#13;&#10;    材料品號;">
+        <Column Name="材料品號" DataType="System.String"/>
+        <Column Name="材料品名" DataType="System.String"/>
+        <Column Name="BOM用量" DataType="System.Decimal"/>
+        <Column Name="材料單位" DataType="System.String"/>
+      </TableDataSource>
+    </MsSqlDataConnection>
+    <MsSqlDataConnection Name="Connection1" ConnectionString="rijcmlqHwzMSgwTFaHpjtG3vsOj8Zy6q+uhwpDsytgWqwZQZyEQUQyQ022aWUGqU90pHzzNS8V+op55d8q+MyIM1gh0M9zlGOgK4zWs8Nahyki0xHW6v1SoNjLsQ40hUEIevZodc4nZn1VMr9PyrOeyOFQcW49yN37Wommt8wACdM4FKHAeO5qqwIh8UI3n9QTXxqWwK7n05m6Knc0sMJvJtfe21Q==">
+      <TableDataSource Name="Table1" DataType="System.Int32" Enabled="true" SelectCommand="--20261222桶數要依口味加總&#13;&#10;&#13;&#10;DECLARE @SDATE VARCHAR(8);&#13;&#10;DECLARE @EDATE VARCHAR(8);&#13;&#10;SET @SDATE = '20261222';&#13;&#10;SET @EDATE = '20261222';&#13;&#10;&#13;&#10;SELECT&#13;&#10;     CMSMD.MD002      AS 線別&#13;&#10;    ,P.產品品號&#13;&#10;    ,P.產品品名&#13;&#10;    ,SUM(ISNULL(ROUND(MOCTA.TA015 / NULLIF(BOMMC.MC004, 0), 3), 0)) AS 總桶數&#13;&#10;FROM [TK].dbo.MOCTA&#13;&#10;INNER JOIN [TK].dbo.CMSMD&#13;&#10;        ON CMSMD.MD001 = MOCTA.TA021&#13;&#10;INNER JOIN [TK].dbo.BOMMC&#13;&#10;        ON BOMMC.MC001 = MOCTA.TA006&#13;&#10;LEFT JOIN [TKWAREHOUSE].dbo.[MERGEMB001] AS M&#13;&#10;        ON M.MB001 = MOCTA.TA006&#13;&#10;CROSS APPLY (&#13;&#10;    SELECT&#13;&#10;         CASE WHEN M.MERGEMB001 &lt;&gt; '' THEN M.MERGEMB001 ELSE MOCTA.TA006 END AS 產品品號&#13;&#10;        ,CASE WHEN M.MERGEMB002 &lt;&gt; '' THEN M.MERGEMB002 ELSE MOCTA.TA034 END AS 產品品名&#13;&#10;) AS P&#13;&#10;WHERE MOCTA.TA003 &gt;= @SDATE&#13;&#10;  AND MOCTA.TA003 &lt;= @EDATE&#13;&#10;  AND (    CMSMD.MD002 = '製一線'&#13;&#10;       OR (CMSMD.MD002 = '製二線' AND MOCTA.TA034 LIKE '%半%'))&#13;&#10;  AND P.產品品名 NOT LIKE '%水麵%'&#13;&#10;GROUP BY&#13;&#10;     CMSMD.MD002&#13;&#10;    ,P.產品品號&#13;&#10;    ,P.產品品名&#13;&#10;ORDER BY&#13;&#10;     線別&#13;&#10;    ,產品品號&#13;&#10;    ,產品品名;">
+        <Column Name="線別" DataType="System.String"/>
+        <Column Name="產品品號" DataType="System.String"/>
+        <Column Name="產品品名" DataType="System.String"/>
+        <Column Name="總桶數" DataType="System.Decimal"/>
+      </TableDataSource>
+    </MsSqlDataConnection>
+  </Dictionary>
+  <ReportPage Name="Page1" RawPaperSize="9">
+    <ReportTitleBand Name="ReportTitle1" Width="718.2" Height="18.9">
+      <TextObject Name="Text1" Width="708.75" Height="18.9" Text="製令領用量依線別區分" HorzAlign="Center" VertAlign="Center"/>
+    </ReportTitleBand>
+    <GroupHeaderBand Name="GroupHeader2" Top="48.91" Width="718.2" Condition="[Table1.線別]" SortOrder="None">
+      <DataHeaderBand Name="DataHeader2" Top="24.46" Width="718.2" Height="18.9">
+        <TextObject Name="Text3" Width="94.5" Height="18.9" Border.Lines="All" Text="線別" HorzAlign="Center" VertAlign="Center"/>
+        <TextObject Name="Text14" Left="94.5" Width="151.2" Height="18.9" Border.Lines="All" Text="產品品號" HorzAlign="Center" VertAlign="Center"/>
+        <TextObject Name="Text16" Left="245.7" Width="368.55" Height="18.9" Border.Lines="All" Text="產品品名" HorzAlign="Center" VertAlign="Center"/>
+        <TextObject Name="Text18" Left="614.25" Width="94.5" Height="18.9" Border.Lines="All" Text="總桶數" HorzAlign="Center" VertAlign="Center"/>
+      </DataHeaderBand>
+      <DataBand Name="Data3" Top="54.47" Width="718.2" Height="18.9" Guides="9.45" DataSource="Table1">
+        <TextObject Name="Text2" Width="94.5" Height="18.9" Border.Lines="All" Text="[Table1.線別]" HorzAlign="Center" VertAlign="Center"/>
+        <TextObject Name="Text13" Left="94.5" Width="151.2" Height="18.9" Border.Lines="All" Text="[Table1.產品品號]" HorzAlign="Center" VertAlign="Center"/>
+        <TextObject Name="Text15" Left="245.7" Width="368.55" Height="18.9" Border.Lines="All" Text="[Table1.產品品名]" VertAlign="Center"/>
+        <TextObject Name="Text17" Left="614.25" Width="94.5" Height="18.9" Border.Lines="All" Text="[Table1.總桶數]" Format="Number" Format.UseLocale="false" Format.DecimalDigits="3" Format.DecimalSeparator="." Format.GroupSeparator="," Format.NegativePattern="1" HorzAlign="Right" VertAlign="Center" WordWrap="false" Trimming="EllipsisCharacter"/>
+      </DataBand>
+      <GroupFooterBand Name="GroupFooter2" Top="78.92" Width="718.2"/>
+    </GroupHeaderBand>
+    <GroupHeaderBand Name="GroupHeader1" Top="127.83" Width="718.2" Guides="0" Condition="[Table.材料品號]" SortOrder="None">
+      <DataHeaderBand Name="DataHeader1" Top="84.48" Width="718.2" Height="37.8">
+        <TextObject Name="Text5" Top="18.9" Width="170.1" Height="18.9" Border.Lines="All" Text="材料品號" HorzAlign="Center" VertAlign="Center"/>
+        <TextObject Name="Text7" Left="170.1" Top="18.9" Width="349.65" Height="18.9" Border.Lines="All" Text="材料品名" HorzAlign="Center" VertAlign="Center"/>
+        <TextObject Name="Text9" Left="519.75" Top="18.9" Width="94.5" Height="18.9" Border.Lines="All" Text="BOM用量" HorzAlign="Center" VertAlign="Center"/>
+        <TextObject Name="Text11" Left="614.25" Top="18.9" Width="94.5" Height="18.9" Border.Lines="All" Text="材料單位" HorzAlign="Center" VertAlign="Center"/>
+      </DataHeaderBand>
+      <DataBand Name="Data1" Top="133.39" Width="718.2" Height="18.9" DataSource="Table">
+        <TextObject Name="Text4" Width="170.1" Height="18.9" Border.Lines="All" CanGrow="true" GrowToBottom="true" Text="[Table.材料品號]" HorzAlign="Center" VertAlign="Center"/>
+        <TextObject Name="Text6" Left="170.1" Width="349.65" Height="18.9" Border.Lines="All" CanGrow="true" GrowToBottom="true" Text="[Table.材料品名]" VertAlign="Center"/>
+        <TextObject Name="Text8" Left="519.75" Width="94.5" Height="18.9" Border.Lines="All" CanGrow="true" GrowToBottom="true" Text="[Table.BOM用量]" Format="Number" Format.UseLocale="false" Format.DecimalDigits="3" Format.DecimalSeparator="." Format.GroupSeparator="," Format.NegativePattern="1" HorzAlign="Right" VertAlign="Center" WordWrap="false" Trimming="EllipsisCharacter"/>
+        <TextObject Name="Text10" Left="614.25" Width="94.5" Height="18.9" Border.Lines="All" CanGrow="true" GrowToBottom="true" Text="[Table.材料單位]" HorzAlign="Center" VertAlign="Center"/>
+      </DataBand>
+      <GroupFooterBand Name="GroupFooter1" Top="157.84" Width="718.2"/>
+    </GroupHeaderBand>
+    <PageFooterBand Name="PageFooter1" Top="163.4" Width="718.2" Height="18.9"/>
+  </ReportPage>
+  <ReportPage Name="Page2">
+    <ReportTitleBand Name="ReportTitle2" Width="718.2" Height="18.9">
+      <TextObject Name="Text12" Width="708.75" Height="18.9" Text="製令桶數依線別區分" HorzAlign="Center" VertAlign="Center"/>
+    </ReportTitleBand>
+    <PageHeaderBand Name="PageHeader2" Top="24.46" Width="718.2" Height="18.9"/>
+    <DataBand Name="Data2" Top="48.91" Width="718.2" Height="18.9" DataSource="Table1"/>
+    <PageFooterBand Name="PageFooter2" Top="73.37" Width="718.2" Height="18.9"/>
+  </ReportPage>
+</Report>

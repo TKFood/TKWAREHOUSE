@@ -363,6 +363,147 @@ namespace TKWAREHOUSE
             }
         }
 
+        public void SETFASTREPORT2()
+        {
+            string SQL;
+            string SQL1;
+            report1 = new Report();
+            report1.Load(@"REPORT\製令領用量-合併線別.frx");
+
+            //20210902密
+            Class1 TKID = new Class1();//用new 建立類別實體
+            SqlConnectionStringBuilder sqlsb = new SqlConnectionStringBuilder(ConfigurationManager.ConnectionStrings["dbconn"].ConnectionString);
+
+            //資料庫使用者密碼解密
+            sqlsb.Password = TKID.Decryption(sqlsb.Password);
+            sqlsb.UserID = TKID.Decryption(sqlsb.UserID);
+
+            String connectionString;
+            sqlConn = new SqlConnection(sqlsb.ConnectionString);
+
+            report1.Dictionary.Connections[0].ConnectionString = sqlsb.ConnectionString;
+
+            TableDataSource Table = report1.GetDataSource("Table") as TableDataSource;
+            TableDataSource Table1 = report1.GetDataSource("Table1") as TableDataSource;
+            SQL = SETFASETSQL3();
+            SQL1 = SETFASETSQL4();
+            Table.SelectCommand = SQL;
+            Table1.SelectCommand = SQL1;
+            report1.Preview = previewControl2;
+            report1.Show();
+
+        }
+
+        public string SETFASETSQL3()
+        {
+            StringBuilder FASTSQL = new StringBuilder();
+            StringBuilder STRQUERY = new StringBuilder();
+            StringBuilder STRQUERYIN = new StringBuilder();
+
+
+            FASTSQL.AppendFormat(@"  
+                                  --20261222桶數要依口味加總，手粉、低筋、中筋、二砂、細砂、特砂、糖粉算當日總數量kg
+
+                                DECLARE @SDATE VARCHAR(8) = '{0}';
+                                DECLARE @EDATE VARCHAR(8) = '{1}';
+
+                                SELECT
+                                    MOCTB.TB003              AS 材料品號
+                                    ,MOCTB.TB012              AS 材料品名
+                                    ,SUM(CASE WHEN BOMMD.MD006 > 0
+                                              THEN ISNULL(BOMMD.MD006 / NULLIF(BOMMD.MD007, 0) * (1 + ISNULL(BOMMD.MD008, 0)), 0)
+                                              ELSE 0 END)     AS BOM用量
+                                    ,ISNULL(BOMMD.MD004, '')  AS 材料單位
+                                FROM [TK].dbo.MOCTA
+                                INNER JOIN [TK].dbo.CMSMD
+                                        ON CMSMD.MD001 = MOCTA.TA021
+                                INNER JOIN [TK].dbo.MOCTB
+                                        ON MOCTB.TB001 = MOCTA.TA001
+                                       AND MOCTB.TB002 = MOCTA.TA002
+                                INNER JOIN [TK].dbo.BOMMC
+                                        ON BOMMC.MC001 = MOCTA.TA006
+                                LEFT JOIN [TK].dbo.BOMMD
+                                        ON BOMMD.MD001 = MOCTA.TA006
+                                       AND BOMMD.MD003 = MOCTB.TB003
+                                WHERE MOCTA.TA003 >= @SDATE
+                                  AND MOCTA.TA003 <= @EDATE
+                                  AND CMSMD.MD002 IN ('製一線', '製二線', '手工線')
+                                  AND MOCTB.TB003 LIKE '1%'
+                                  AND EXISTS (
+                                        SELECT 1
+                                        FROM [TK].dbo.INVMB
+                                        WHERE INVMB.MB001 = MOCTB.TB003
+                                          AND INVMB.MB002 NOT LIKE '%暫停%'
+                                          AND INVMB.MB002 NOT LIKE '%過篩%'
+                                          AND INVMB.MB002 NOT LIKE '%奶粉%'
+                                          AND (   INVMB.MB002 LIKE '%手粉%'
+                                               OR INVMB.MB002 LIKE '%低筋%'
+                                               OR INVMB.MB002 LIKE '%中筋%'
+                                               OR INVMB.MB002 LIKE '%二砂%'
+                                               OR INVMB.MB002 LIKE '%細砂%'
+                                               OR INVMB.MB002 LIKE '%特砂%'
+                                               OR INVMB.MB002 LIKE '%糖粉%')
+                                      )
+                                GROUP BY
+                                    MOCTB.TB003
+                                    ,MOCTB.TB012
+                                    ,ISNULL(BOMMD.MD004, '')
+                                ORDER BY
+                                    材料品號;
+                                ", dateTimePicker3.Value.ToString("yyyyMMdd"), dateTimePicker4.Value.ToString("yyyyMMdd"), STRQUERY.ToString(), STRQUERYIN.ToString());
+
+            return FASTSQL.ToString();
+        }
+
+        public string SETFASETSQL4()
+        {
+            StringBuilder FASTSQL = new StringBuilder();
+            StringBuilder STRQUERY = new StringBuilder();
+            StringBuilder STRQUERYIN = new StringBuilder();
+
+
+            FASTSQL.AppendFormat(@"  
+                                  --20261222桶數要依口味加總
+
+                                    DECLARE @SDATE VARCHAR(8);
+                                    DECLARE @EDATE VARCHAR(8);
+                                    SET @SDATE = '{0}';
+                                    SET @EDATE = '{1}';
+
+                                    SELECT
+                                         CMSMD.MD002      AS 線別
+                                        ,P.產品品號
+                                        ,P.產品品名
+                                        ,SUM(ISNULL(ROUND(MOCTA.TA015 / NULLIF(BOMMC.MC004, 0), 3), 0)) AS 總桶數
+                                    FROM [TK].dbo.MOCTA
+                                    INNER JOIN [TK].dbo.CMSMD
+                                            ON CMSMD.MD001 = MOCTA.TA021
+                                    INNER JOIN [TK].dbo.BOMMC
+                                            ON BOMMC.MC001 = MOCTA.TA006
+                                    LEFT JOIN [TKWAREHOUSE].dbo.[MERGEMB001] AS M
+                                            ON M.MB001 = MOCTA.TA006
+                                    CROSS APPLY (
+                                        SELECT
+                                             CASE WHEN M.MERGEMB001 <> '' THEN M.MERGEMB001 ELSE MOCTA.TA006 END AS 產品品號
+                                            ,CASE WHEN M.MERGEMB002 <> '' THEN M.MERGEMB002 ELSE MOCTA.TA034 END AS 產品品名
+                                    ) AS P
+                                    WHERE MOCTA.TA003 >= @SDATE
+                                      AND MOCTA.TA003 <= @EDATE
+                                      AND (    CMSMD.MD002 = '製一線'
+                                           OR (CMSMD.MD002 = '製二線' AND MOCTA.TA034 LIKE '%半%'))
+                                      AND P.產品品名 NOT LIKE '%水麵%'
+                                    GROUP BY
+                                         CMSMD.MD002
+                                        ,P.產品品號
+                                        ,P.產品品名
+                                    ORDER BY
+                                         線別
+                                        ,產品品號
+                                        ,產品品名;
+                                ", dateTimePicker3.Value.ToString("yyyyMMdd"), dateTimePicker4.Value.ToString("yyyyMMdd"), STRQUERY.ToString(), STRQUERYIN.ToString());
+
+            return FASTSQL.ToString();
+        }
         #endregion
 
         #region BUTTON
@@ -371,7 +512,12 @@ namespace TKWAREHOUSE
             SETFASTREPORT();
            
         }
-
+        private void button2_Click(object sender, EventArgs e)
+        {
+            SETFASTREPORT2();
+        }
         #endregion
+
+
     }
 }
