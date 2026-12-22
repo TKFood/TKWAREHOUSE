@@ -50,6 +50,12 @@ namespace TKWAREHOUSE
         public Report report1 { get; private set; }
         public Report report2 { get; private set; }
 
+        //設定品號合併桶數：目前選取的資料(修改/刪除用原值找資料)
+        DataRow MERGEMB001_ROW = null;
+        //設定品號合併桶數：最後一次帶過品名的品號，避免重複查詢
+        string LAST_MB001 = "";
+        string LAST_MERGEMB001 = "";
+
         public FrmREPORTMOC()
         {
             InitializeComponent();
@@ -504,6 +510,294 @@ namespace TKWAREHOUSE
 
             return FASTSQL.ToString();
         }
+
+        /// <summary>
+        /// 取得解密後的連線字串
+        /// </summary>
+        private string GET_CONNECTIONSTRING()
+        {
+            //20210902密
+            Class1 TKID = new Class1();//用new 建立類別實體
+            SqlConnectionStringBuilder sqlsb = new SqlConnectionStringBuilder(ConfigurationManager.ConnectionStrings["dbconn"].ConnectionString);
+
+            //資料庫使用者密碼解密
+            sqlsb.Password = TKID.Decryption(sqlsb.Password);
+            sqlsb.UserID = TKID.Decryption(sqlsb.UserID);
+
+            return sqlsb.ConnectionString;
+        }
+
+        private static void ADD_NVARCHAR(SqlCommand CMD, string NAME, string VALUE)
+        {
+            CMD.Parameters.Add(NAME, SqlDbType.NVarChar, 4000).Value = VALUE;
+        }
+
+        /// <summary>
+        /// 查詢 MERGEMB001，KEYWORD 空白時查全部
+        /// </summary>
+        public void SEARCH_MERGEMB001(string KEYWORD)
+        {
+            DataTable DT = new DataTable();
+
+            using (SqlConnection CONN = new SqlConnection(GET_CONNECTIONSTRING()))
+            using (SqlCommand CMD = new SqlCommand(@"
+                                SELECT
+                                [MB001] AS '來源品號'
+                                ,[MB002] AS '來源品名'
+                                ,[MERGEMB001] AS '合併品號'
+                                ,[MERGEMB002] AS '合併品名'
+                                FROM [TKWAREHOUSE].[dbo].[MERGEMB001]
+                                WHERE @KEYWORD=''
+                                OR CHARINDEX(@KEYWORD,[MB001])>0
+                                OR CHARINDEX(@KEYWORD,[MB002])>0
+                                OR CHARINDEX(@KEYWORD,[MERGEMB001])>0
+                                OR CHARINDEX(@KEYWORD,[MERGEMB002])>0
+                                ORDER BY [MERGEMB001],[MB001]
+                                ", CONN))
+            using (SqlDataAdapter DA = new SqlDataAdapter(CMD))
+            {
+                ADD_NVARCHAR(CMD, "@KEYWORD", KEYWORD);
+                DA.Fill(DT);
+            }
+
+            dataGridView1.DataSource = DT;
+            CLEAR_MERGEMB001();
+        }
+
+        /// <summary>
+        /// 清空輸入欄位，並取消選取
+        /// </summary>
+        public void CLEAR_MERGEMB001()
+        {
+            dataGridView1.ClearSelection();
+            SET_MERGEMB001(null);
+        }
+
+        private void SET_MERGEMB001(DataRow DR)
+        {
+            MERGEMB001_ROW = DR;
+
+            textBox2.Text = DR == null ? "" : DR["來源品號"].ToString().Trim();
+            textBox3.Text = DR == null ? "" : DR["來源品名"].ToString().Trim();
+            textBox4.Text = DR == null ? "" : DR["合併品號"].ToString().Trim();
+            textBox5.Text = DR == null ? "" : DR["合併品名"].ToString().Trim();
+
+            LAST_MB001 = textBox2.Text;
+            LAST_MERGEMB001 = textBox4.Text;
+        }
+
+        /// <summary>
+        /// 重新查詢後，選取指定的來源品號
+        /// </summary>
+        private void SELECT_MERGEMB001(string MB001)
+        {
+            foreach (DataGridViewRow DGVR in dataGridView1.Rows)
+            {
+                if (DGVR.Cells["來源品號"].Value.ToString().Trim().Equals(MB001, StringComparison.OrdinalIgnoreCase))
+                {
+                    dataGridView1.CurrentCell = DGVR.Cells["來源品號"];
+                    DGVR.Selected = true;
+                    return;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 查 ERP 品名，查不到回傳空白
+        /// </summary>
+        public string FIND_INVMB_MB002(string MB001)
+        {
+            return FIND_ONE(@"SELECT TOP 1 [MB002] FROM [TK].[dbo].[INVMB] WHERE [MB001]=@CODE", MB001);
+        }
+
+        /// <summary>
+        /// 查已設定過的合併品名，查不到回傳空白
+        /// </summary>
+        public string FIND_MERGEMB002(string MERGEMB001)
+        {
+            return FIND_ONE(@"SELECT TOP 1 [MERGEMB002] FROM [TKWAREHOUSE].[dbo].[MERGEMB001] WHERE [MERGEMB001]=@CODE AND [MERGEMB002]<>''", MERGEMB001);
+        }
+
+        private string FIND_ONE(string SQL, string CODE)
+        {
+            using (SqlConnection CONN = new SqlConnection(GET_CONNECTIONSTRING()))
+            using (SqlCommand CMD = new SqlCommand(SQL, CONN))
+            {
+                ADD_NVARCHAR(CMD, "@CODE", CODE);
+                CONN.Open();
+                object VALUE = CMD.ExecuteScalar();
+
+                return VALUE == null ? "" : VALUE.ToString().Trim();
+            }
+        }
+
+        /// <summary>
+        /// 檢查輸入欄位，新增及修改共用
+        /// </summary>
+        private bool CHECK_MERGEMB001()
+        {
+            if (string.IsNullOrEmpty(textBox2.Text.Trim()) || string.IsNullOrEmpty(textBox3.Text.Trim())
+                || string.IsNullOrEmpty(textBox4.Text.Trim()) || string.IsNullOrEmpty(textBox5.Text.Trim()))
+            {
+                MessageBox.Show("來源品號、來源品名、合併品號、合併品名都要填寫");
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// 新增，來源品號已存在時不新增，回傳新增筆數
+        /// </summary>
+        public int ADD_MERGEMB001(string MB001, string MB002, string MERGEMB001, string MERGEMB002)
+        {
+            using (SqlConnection CONN = new SqlConnection(GET_CONNECTIONSTRING()))
+            using (SqlCommand CMD = new SqlCommand(@"
+                                INSERT INTO [TKWAREHOUSE].[dbo].[MERGEMB001]
+                                ([MB001],[MB002],[MERGEMB001],[MERGEMB002])
+                                SELECT @MB001,@MB002,@MERGEMB001,@MERGEMB002
+                                WHERE NOT EXISTS
+                                (
+                                SELECT 1 FROM [TKWAREHOUSE].[dbo].[MERGEMB001] WITH (UPDLOCK,HOLDLOCK)
+                                WHERE [MB001]=@MB001
+                                )
+                                ", CONN))
+            {
+                ADD_NVARCHAR(CMD, "@MB001", MB001);
+                ADD_NVARCHAR(CMD, "@MB002", MB002);
+                ADD_NVARCHAR(CMD, "@MERGEMB001", MERGEMB001);
+                ADD_NVARCHAR(CMD, "@MERGEMB002", MERGEMB002);
+                CONN.Open();
+
+                return CMD.ExecuteNonQuery();
+            }
+        }
+
+        //用選取時的原值找資料，只處理選取的那一筆
+        private const string WHERE_OLD_MERGEMB001 = @"
+                                WHERE ISNULL([MB001],'')=@OLD_MB001
+                                AND ISNULL([MB002],'')=@OLD_MB002
+                                AND ISNULL([MERGEMB001],'')=@OLD_MERGEMB001
+                                AND ISNULL([MERGEMB002],'')=@OLD_MERGEMB002
+                                ";
+
+        private static void ADD_OLD_MERGEMB001(SqlCommand CMD, DataRow OLD)
+        {
+            ADD_NVARCHAR(CMD, "@OLD_MB001", OLD["來源品號"].ToString());
+            ADD_NVARCHAR(CMD, "@OLD_MB002", OLD["來源品名"].ToString());
+            ADD_NVARCHAR(CMD, "@OLD_MERGEMB001", OLD["合併品號"].ToString());
+            ADD_NVARCHAR(CMD, "@OLD_MERGEMB002", OLD["合併品名"].ToString());
+        }
+
+        /// <summary>
+        /// 修改，改成別筆已使用的來源品號時不修改，回傳修改筆數
+        /// </summary>
+        public int UPDATE_MERGEMB001(DataRow OLD, string MB001, string MB002, string MERGEMB001, string MERGEMB002)
+        {
+            using (SqlConnection CONN = new SqlConnection(GET_CONNECTIONSTRING()))
+            using (SqlCommand CMD = new SqlCommand(@"
+                                UPDATE TOP (1) [TKWAREHOUSE].[dbo].[MERGEMB001]
+                                SET [MB001]=@MB001
+                                ,[MB002]=@MB002
+                                ,[MERGEMB001]=@MERGEMB001
+                                ,[MERGEMB002]=@MERGEMB002
+                                " + WHERE_OLD_MERGEMB001 + @"
+                                AND (@MB001=@OLD_MB001 OR NOT EXISTS
+                                (
+                                SELECT 1 FROM [TKWAREHOUSE].[dbo].[MERGEMB001] AS M WITH (UPDLOCK,HOLDLOCK)
+                                WHERE M.[MB001]=@MB001
+                                ))
+                                ", CONN))
+            {
+                ADD_NVARCHAR(CMD, "@MB001", MB001);
+                ADD_NVARCHAR(CMD, "@MB002", MB002);
+                ADD_NVARCHAR(CMD, "@MERGEMB001", MERGEMB001);
+                ADD_NVARCHAR(CMD, "@MERGEMB002", MERGEMB002);
+                ADD_OLD_MERGEMB001(CMD, OLD);
+                CONN.Open();
+
+                return CMD.ExecuteNonQuery();
+            }
+        }
+
+        /// <summary>
+        /// 刪除選取的那一筆，回傳刪除筆數
+        /// </summary>
+        public int DELETE_MERGEMB001(DataRow OLD)
+        {
+            using (SqlConnection CONN = new SqlConnection(GET_CONNECTIONSTRING()))
+            using (SqlCommand CMD = new SqlCommand(@"
+                                DELETE TOP (1) FROM [TKWAREHOUSE].[dbo].[MERGEMB001]
+                                " + WHERE_OLD_MERGEMB001, CONN))
+            {
+                ADD_OLD_MERGEMB001(CMD, OLD);
+                CONN.Open();
+
+                return CMD.ExecuteNonQuery();
+            }
+        }
+
+        private void tabControl1_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            //第一次切到「設定品號合併桶數」時才查詢
+            if (tabControl1.SelectedTab == tabPage3 && dataGridView1.DataSource == null)
+            {
+                button3_Click(sender, e);
+            }
+        }
+
+        private void dataGridView1_SelectionChanged(object sender, EventArgs e)
+        {
+            DataRowView DRV = dataGridView1.SelectedRows.Count > 0 ? dataGridView1.SelectedRows[0].DataBoundItem as DataRowView : null;
+
+            SET_MERGEMB001(DRV == null ? null : DRV.Row);
+        }
+
+        private void textBox2_Leave(object sender, EventArgs e)
+        {
+            //來源品號有改才帶品名
+            string MB001 = textBox2.Text.Trim();
+            if (MB001 == LAST_MB001)
+            {
+                return;
+            }
+
+            try
+            {
+                textBox3.Text = MB001 == "" ? "" : FIND_INVMB_MB002(MB001);
+                LAST_MB001 = MB001;
+            }
+            catch (Exception EX)
+            {
+                MessageBox.Show("查詢品名失敗：" + EX.Message);
+            }
+        }
+
+        private void textBox4_Leave(object sender, EventArgs e)
+        {
+            //合併品號有改才帶品名，先用已設定過的合併品名，沒有再用 ERP 品名
+            string MERGEMB001 = textBox4.Text.Trim();
+            if (MERGEMB001 == LAST_MERGEMB001)
+            {
+                return;
+            }
+
+            try
+            {
+                string MERGEMB002 = MERGEMB001 == "" ? "" : FIND_MERGEMB002(MERGEMB001);
+                if (MERGEMB001 != "" && MERGEMB002 == "")
+                {
+                    MERGEMB002 = FIND_INVMB_MB002(MERGEMB001);
+                }
+
+                textBox5.Text = MERGEMB002;
+                LAST_MERGEMB001 = MERGEMB001;
+            }
+            catch (Exception EX)
+            {
+                MessageBox.Show("查詢品名失敗：" + EX.Message);
+            }
+        }
         #endregion
 
         #region BUTTON
@@ -515,6 +809,118 @@ namespace TKWAREHOUSE
         private void button2_Click(object sender, EventArgs e)
         {
             SETFASTREPORT2();
+        }
+
+        //查詢
+        private void button3_Click(object sender, EventArgs e)
+        {
+            try
+            {
+                SEARCH_MERGEMB001(textBox1.Text.Trim());
+            }
+            catch (Exception EX)
+            {
+                MessageBox.Show("查詢失敗：" + EX.Message);
+            }
+        }
+
+        //新增
+        private void button4_Click(object sender, EventArgs e)
+        {
+            if (!CHECK_MERGEMB001())
+            {
+                return;
+            }
+
+            try
+            {
+                string MB001 = textBox2.Text.Trim();
+
+                if (ADD_MERGEMB001(MB001, textBox3.Text.Trim(), textBox4.Text.Trim(), textBox5.Text.Trim()) == 0)
+                {
+                    MessageBox.Show("來源品號 " + MB001 + " 已經設定過，請改用修改");
+                    return;
+                }
+
+                textBox1.Text = "";
+                SEARCH_MERGEMB001("");
+                SELECT_MERGEMB001(MB001);
+                MessageBox.Show("新增完成");
+            }
+            catch (Exception EX)
+            {
+                MessageBox.Show("新增失敗：" + EX.Message);
+            }
+        }
+
+        //修改
+        private void button5_Click(object sender, EventArgs e)
+        {
+            if (MERGEMB001_ROW == null)
+            {
+                MessageBox.Show("請先選取要修改的資料");
+                return;
+            }
+            if (!CHECK_MERGEMB001())
+            {
+                return;
+            }
+
+            try
+            {
+                string MB001 = textBox2.Text.Trim();
+
+                if (UPDATE_MERGEMB001(MERGEMB001_ROW, MB001, textBox3.Text.Trim(), textBox4.Text.Trim(), textBox5.Text.Trim()) == 0)
+                {
+                    MessageBox.Show("沒有修改：來源品號 " + MB001 + " 已經設定過，或資料已被其他人異動，請重新查詢");
+                    return;
+                }
+
+                textBox1.Text = "";
+                SEARCH_MERGEMB001("");
+                SELECT_MERGEMB001(MB001);
+                MessageBox.Show("修改完成");
+            }
+            catch (Exception EX)
+            {
+                MessageBox.Show("修改失敗：" + EX.Message);
+            }
+        }
+
+        //刪除
+        private void button6_Click(object sender, EventArgs e)
+        {
+            if (MERGEMB001_ROW == null)
+            {
+                MessageBox.Show("請先選取要刪除的資料");
+                return;
+            }
+
+            string MESSAGE = "確定要刪除？\r\n來源：" + MERGEMB001_ROW["來源品號"] + " " + MERGEMB001_ROW["來源品名"]
+                + "\r\n合併：" + MERGEMB001_ROW["合併品號"] + " " + MERGEMB001_ROW["合併品名"];
+            if (MessageBox.Show(MESSAGE, "刪除", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+            {
+                return;
+            }
+
+            try
+            {
+                int COUNT = DELETE_MERGEMB001(MERGEMB001_ROW);
+
+                SEARCH_MERGEMB001(textBox1.Text.Trim());
+                MessageBox.Show(COUNT == 0 ? "沒有刪除：資料已被其他人異動，已重新查詢" : "刪除完成");
+            }
+            catch (Exception EX)
+            {
+                MessageBox.Show("刪除失敗：" + EX.Message);
+            }
+        }
+
+        //清除
+        private void button7_Click(object sender, EventArgs e)
+        {
+            CLEAR_MERGEMB001();
+            textBox2.Focus();
         }
         #endregion
 
