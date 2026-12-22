@@ -439,8 +439,7 @@ namespace TKWAREHOUSE
                                         SELECT 1
                                         FROM [TK].dbo.INVMB
                                         WHERE INVMB.MB001 = MOCTB.TB003
-                                          AND INVMB.MB002 NOT LIKE '%暫停%'
-                                          AND INVMB.MB002 NOT LIKE '%過篩%'
+                                          AND INVMB.MB002 NOT LIKE '%暫停%'                                          
                                           AND INVMB.MB002 NOT LIKE '%奶粉%'
                                           AND (   INVMB.MB002 LIKE '%手粉%'
                                                OR INVMB.MB002 LIKE '%低筋%'
