@@ -447,7 +447,9 @@ namespace TKWAREHOUSE
                                                OR INVMB.MB002 LIKE '%二砂%'
                                                OR INVMB.MB002 LIKE '%細砂%'
                                                OR INVMB.MB002 LIKE '%特砂%'
-                                               OR INVMB.MB002 LIKE '%糖粉%')
+                                               OR INVMB.MB002 LIKE '%糖粉%'
+                                                OR INVMB.MB002 LIKE '%葵花油%'      
+                                                )
                                       )
                                 GROUP BY
                                     MOCTB.TB003
