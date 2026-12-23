@@ -127,7 +127,7 @@ namespace TKWAREHOUSE
             DataTable DT = FIND_FrmREPORTMOC();
             if(DT!=null && DT.Rows.Count>=1)
             {
-                // 組合 SQL 條件字串             
+                // 組合 SQL 條件字串              
                 STRQUERY.Append("AND (");
 
                 for (int i = 0; i < DT.Rows.Count; i++)
