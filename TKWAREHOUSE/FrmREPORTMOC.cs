@@ -409,6 +409,7 @@ namespace TKWAREHOUSE
 
             FASTSQL.AppendFormat(@"  
                                   --20261222桶數要依口味加總，手粉、低筋、中筋、二砂、細砂、特砂、糖粉算當日總數量kg
+                                  --20261223改加總製令需領用量TB004(原本只算每張製令1桶)，欄位名稱沿用BOM用量給報表綁定
 
                                 DECLARE @SDATE VARCHAR(8) = '{0}';
                                 DECLARE @EDATE VARCHAR(8) = '{1}';
@@ -416,10 +417,8 @@ namespace TKWAREHOUSE
                                 SELECT
                                     MOCTB.TB003              AS 材料品號
                                     ,MOCTB.TB012              AS 材料品名
-                                    ,SUM(CASE WHEN BOMMD.MD006 > 0
-                                              THEN ISNULL(BOMMD.MD006 / NULLIF(BOMMD.MD007, 0) * (1 + ISNULL(BOMMD.MD008, 0)), 0)
-                                              ELSE 0 END)     AS BOM用量
-                                    ,ISNULL(BOMMD.MD004, '')  AS 材料單位
+                                    ,SUM(MOCTB.TB004)         AS BOM用量
+                                    ,MOCTB.TB007              AS 材料單位
                                 FROM [TK].dbo.MOCTA
                                 INNER JOIN [TK].dbo.CMSMD
                                         ON CMSMD.MD001 = MOCTA.TA021
@@ -428,9 +427,6 @@ namespace TKWAREHOUSE
                                        AND MOCTB.TB002 = MOCTA.TA002
                                 INNER JOIN [TK].dbo.BOMMC
                                         ON BOMMC.MC001 = MOCTA.TA006
-                                LEFT JOIN [TK].dbo.BOMMD
-                                        ON BOMMD.MD001 = MOCTA.TA006
-                                       AND BOMMD.MD003 = MOCTB.TB003
                                 WHERE MOCTA.TA003 >= @SDATE
                                   AND MOCTA.TA003 <= @EDATE
                                   AND CMSMD.MD002 IN ('製一線', '製二線', '手工線')
@@ -454,7 +450,7 @@ namespace TKWAREHOUSE
                                 GROUP BY
                                     MOCTB.TB003
                                     ,MOCTB.TB012
-                                    ,ISNULL(BOMMD.MD004, '')
+                                    ,MOCTB.TB007
                                 ORDER BY
                                     材料品號;
                                 ", dateTimePicker3.Value.ToString("yyyyMMdd"), dateTimePicker4.Value.ToString("yyyyMMdd"), STRQUERY.ToString(), STRQUERYIN.ToString());

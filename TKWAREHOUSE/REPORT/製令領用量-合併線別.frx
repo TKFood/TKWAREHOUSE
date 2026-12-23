@@ -38,7 +38,7 @@
     <GroupHeaderBand Name="GroupHeader1" Top="127.83" Width="718.2" Guides="0" Condition="[Table.材料品號]" SortOrder="None">
       <DataHeaderBand Name="DataHeader1" Top="84.48" Width="718.2" Height="37.8">
         <TextObject Name="Text7" Top="18.9" Width="519.75" Height="18.9" Border.Lines="All" Text="材料品名" HorzAlign="Center" VertAlign="Center"/>
-        <TextObject Name="Text9" Left="519.75" Top="18.9" Width="94.5" Height="18.9" Border.Lines="All" Text="BOM用量" HorzAlign="Center" VertAlign="Center"/>
+        <TextObject Name="Text9" Left="519.75" Top="18.9" Width="94.5" Height="18.9" Border.Lines="All" Text="需領用量" HorzAlign="Center" VertAlign="Center"/>
         <TextObject Name="Text11" Left="614.25" Top="18.9" Width="94.5" Height="18.9" Border.Lines="All" Text="材料單位" HorzAlign="Center" VertAlign="Center"/>
       </DataHeaderBand>
       <DataBand Name="Data1" Top="133.39" Width="718.2" Height="18.9" DataSource="Table">
