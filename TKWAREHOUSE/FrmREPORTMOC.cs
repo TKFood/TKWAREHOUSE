@@ -414,45 +414,56 @@ namespace TKWAREHOUSE
                                 DECLARE @SDATE VARCHAR(8) = '{0}';
                                 DECLARE @EDATE VARCHAR(8) = '{1}';
 
+                                WITH MAT AS
+                                (
+                                    SELECT
+                                         MOCTB.TB003                             AS 材料品號
+                                        ,INVMB.MB002                             AS 材料品名
+                                        ,MOCTB.TB007                             AS 材料單位
+                                        ,CAST(SUM(MOCTB.TB004) AS DECIMAL(18,4)) AS 用量
+                                    FROM [TK].dbo.MOCTA
+                                    INNER JOIN [TK].dbo.CMSMD
+                                            ON CMSMD.MD001 = MOCTA.TA021
+                                    INNER JOIN [TK].dbo.MOCTB
+                                            ON MOCTB.TB001 = MOCTA.TA001
+                                           AND MOCTB.TB002 = MOCTA.TA002
+                                    INNER JOIN [TK].dbo.BOMMC
+                                            ON BOMMC.MC001 = MOCTA.TA006
+                                    INNER JOIN [TK].dbo.INVMB
+                                            ON INVMB.MB001 = MOCTB.TB003
+                                    WHERE MOCTA.TA003 >= @SDATE
+                                      AND MOCTA.TA003 <= @EDATE
+                                      AND CMSMD.MD002 IN ('製一線', '製二線', '手工線')
+                                      AND MOCTB.TB003 LIKE '1%'
+                                      AND INVMB.MB002 NOT LIKE '%暫停%'
+                                      AND INVMB.MB002 NOT LIKE '%奶粉%'
+                                      AND (   INVMB.MB002 LIKE '%手粉%'
+                                           OR INVMB.MB002 LIKE '%低筋%'
+                                           OR INVMB.MB002 LIKE '%中筋%'
+                                           OR INVMB.MB002 LIKE '%二砂%'
+                                           OR INVMB.MB002 LIKE '%細砂%'
+                                           OR INVMB.MB002 LIKE '%特砂%'
+                                           OR INVMB.MB002 LIKE '%糖粉%'
+                                           OR INVMB.MB002 LIKE '%葵花油%')
+                                    GROUP BY
+                                         MOCTB.TB003
+                                        ,INVMB.MB002
+                                        ,MOCTB.TB007
+                                )
                                 SELECT
-                                    MOCTB.TB003              AS 材料品號
-                                    ,MOCTB.TB012              AS 材料品名
-                                    ,SUM(MOCTB.TB004)         AS BOM用量
-                                    ,MOCTB.TB007              AS 材料單位
-                                FROM [TK].dbo.MOCTA
-                                INNER JOIN [TK].dbo.CMSMD
-                                        ON CMSMD.MD001 = MOCTA.TA021
-                                INNER JOIN [TK].dbo.MOCTB
-                                        ON MOCTB.TB001 = MOCTA.TA001
-                                       AND MOCTB.TB002 = MOCTA.TA002
-                                INNER JOIN [TK].dbo.BOMMC
-                                        ON BOMMC.MC001 = MOCTA.TA006
-                                WHERE MOCTA.TA003 >= @SDATE
-                                  AND MOCTA.TA003 <= @EDATE
-                                  AND CMSMD.MD002 IN ('製一線', '製二線', '手工線')
-                                  AND MOCTB.TB003 LIKE '1%'
-                                  AND EXISTS (
-                                        SELECT 1
-                                        FROM [TK].dbo.INVMB
-                                        WHERE INVMB.MB001 = MOCTB.TB003
-                                          AND INVMB.MB002 NOT LIKE '%暫停%'                                          
-                                          AND INVMB.MB002 NOT LIKE '%奶粉%'
-                                          AND (   INVMB.MB002 LIKE '%手粉%'
-                                               OR INVMB.MB002 LIKE '%低筋%'
-                                               OR INVMB.MB002 LIKE '%中筋%'
-                                               OR INVMB.MB002 LIKE '%二砂%'
-                                               OR INVMB.MB002 LIKE '%細砂%'
-                                               OR INVMB.MB002 LIKE '%特砂%'
-                                               OR INVMB.MB002 LIKE '%糖粉%'
-                                                OR INVMB.MB002 LIKE '%葵花油%'      
-                                                )
-                                      )
-                                GROUP BY
-                                    MOCTB.TB003
-                                    ,MOCTB.TB012
-                                    ,MOCTB.TB007
+                                     MAT.材料品號
+                                    ,MAT.材料品名
+                                    ,MAT.用量      AS BOM用量
+                                    ,MAT.材料單位
+                                    ,CASE WHEN P.PACKAGENUMS > 0 AND MAT.用量 > 0
+                                          THEN CEILING(MAT.用量 / CAST(P.PACKAGENUMS AS DECIMAL(18,4)))
+                                               + CASE WHEN MAT.材料品名 LIKE '%中筋麵粉%' THEN 5 ELSE 0 END
+                                          ELSE 0 END AS 包數
+                                FROM MAT
+                                LEFT JOIN [TKWAREHOUSE].dbo.[PACKAGEMB001] AS P
+                                        ON P.MB001 = MAT.材料品號
                                 ORDER BY
-                                    材料品號;
+                                     MAT.材料品號;
                                 ", dateTimePicker3.Value.ToString("yyyyMMdd"), dateTimePicker4.Value.ToString("yyyyMMdd"), STRQUERY.ToString(), STRQUERYIN.ToString());
 
             return FASTSQL.ToString();
