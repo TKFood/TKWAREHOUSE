@@ -55,6 +55,10 @@ namespace TKWAREHOUSE
         //設定品號合併桶數：最後一次帶過品名的品號，避免重複查詢
         string LAST_MB001 = "";
         string LAST_MERGEMB001 = "";
+        //設定品號的包重量：目前選取的資料(修改/刪除用原值找資料)
+        DataRow PACKAGEMB001_ROW = null;
+        //設定品號的包重量：最後一次帶過品名的品號，避免重複查詢
+        string LAST_PACKAGE_MB001 = "";
 
         public FrmREPORTMOC()
         {
@@ -752,6 +756,12 @@ namespace TKWAREHOUSE
             {
                 button3_Click(sender, e);
             }
+
+            //第一次切到「設定品號的包重量」時才查詢
+            if (tabControl1.SelectedTab == tabPage4 && dataGridView2.DataSource == null)
+            {
+                button8_Click(sender, e);
+            }
         }
 
         private void dataGridView1_SelectionChanged(object sender, EventArgs e)
@@ -800,6 +810,250 @@ namespace TKWAREHOUSE
 
                 textBox5.Text = MERGEMB002;
                 LAST_MERGEMB001 = MERGEMB001;
+            }
+            catch (Exception EX)
+            {
+                MessageBox.Show("查詢品名失敗：" + EX.Message);
+            }
+        }
+
+        /// <summary>
+        /// 查詢 PACKAGEMB001，KEYWORD 空白時查全部
+        /// </summary>
+        public void SEARCH_PACKAGEMB001(string KEYWORD)
+        {
+            DataTable DT = new DataTable();
+
+            using (SqlConnection CONN = new SqlConnection(GET_CONNECTIONSTRING()))
+            using (SqlCommand CMD = new SqlCommand(@"
+                                SELECT
+                                [MB001] AS '品號'
+                                ,[MB002] AS '品名'
+                                ,[PACKAGENUMS] AS '包重量'
+                                FROM [TKWAREHOUSE].[dbo].[PACKAGEMB001]
+                                WHERE @KEYWORD=''
+                                OR CHARINDEX(@KEYWORD,[MB001])>0
+                                OR CHARINDEX(@KEYWORD,[MB002])>0
+                                ORDER BY [MB001]
+                                ", CONN))
+            using (SqlDataAdapter DA = new SqlDataAdapter(CMD))
+            {
+                ADD_NVARCHAR(CMD, "@KEYWORD", KEYWORD);
+                DA.Fill(DT);
+            }
+
+            dataGridView2.DataSource = DT;
+            CLEAR_PACKAGEMB001();
+        }
+
+        /// <summary>
+        /// 清空輸入欄位，並取消選取
+        /// </summary>
+        public void CLEAR_PACKAGEMB001()
+        {
+            dataGridView2.ClearSelection();
+            SET_PACKAGEMB001(null);
+        }
+
+        private void SET_PACKAGEMB001(DataRow DR)
+        {
+            PACKAGEMB001_ROW = DR;
+
+            textBox7.Text = DR == null ? "" : DR["品號"].ToString().Trim();
+            textBox8.Text = DR == null ? "" : DR["品名"].ToString().Trim();
+            textBox9.Text = DR == null ? "" : FORMAT_PACKAGENUMS(DR["包重量"]);
+
+            LAST_PACKAGE_MB001 = textBox7.Text;
+        }
+
+        //去掉小數後面多餘的 0，例如 22.0000 顯示 22
+        private static string FORMAT_PACKAGENUMS(object VALUE)
+        {
+            decimal NUMS;
+            string TEXT = VALUE.ToString().Trim();
+
+            return decimal.TryParse(TEXT, out NUMS) ? NUMS.ToString("0.####") : TEXT;
+        }
+
+        /// <summary>
+        /// 重新查詢後，選取指定的品號
+        /// </summary>
+        private void SELECT_PACKAGEMB001(string MB001)
+        {
+            foreach (DataGridViewRow DGVR in dataGridView2.Rows)
+            {
+                if (DGVR.Cells["品號"].Value.ToString().Trim().Equals(MB001, StringComparison.OrdinalIgnoreCase))
+                {
+                    dataGridView2.CurrentCell = DGVR.Cells["品號"];
+                    DGVR.Selected = true;
+                    return;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 檢查輸入欄位，新增及修改共用，通過時回傳包重量
+        /// </summary>
+        private bool CHECK_PACKAGEMB001(out decimal PACKAGENUMS)
+        {
+            PACKAGENUMS = 0;
+            string MB001 = textBox7.Text.Trim();
+
+            if (MB001 == "")
+            {
+                MessageBox.Show("請輸入品號");
+                return false;
+            }
+
+            //品名唯讀，空白時再查一次 ERP
+            if (textBox8.Text.Trim() == "")
+            {
+                textBox8.Text = FIND_INVMB_MB002(MB001);
+            }
+            if (textBox8.Text.Trim() == "")
+            {
+                MessageBox.Show("ERP 查不到品號 " + MB001);
+                return false;
+            }
+
+            if (!decimal.TryParse(textBox9.Text.Trim(), System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out PACKAGENUMS)
+                || PACKAGENUMS <= 0 || PACKAGENUMS != Math.Round(PACKAGENUMS, 4))
+            {
+                MessageBox.Show("包重量要填大於 0 的數字，小數最多 4 位");
+                return false;
+            }
+
+            //欄位是整數型別時，小數存進去會被捨去，先擋下
+            DataTable DT = dataGridView2.DataSource as DataTable;
+            if (DT != null && PACKAGENUMS != Math.Truncate(PACKAGENUMS))
+            {
+                Type TYPE = DT.Columns["包重量"].DataType;
+                if (TYPE == typeof(int) || TYPE == typeof(long) || TYPE == typeof(short) || TYPE == typeof(byte))
+                {
+                    MessageBox.Show("資料表的包重量欄位是整數，不能存小數");
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static void ADD_PACKAGENUMS(SqlCommand CMD, decimal PACKAGENUMS)
+        {
+            SqlParameter PARA = CMD.Parameters.Add("@PACKAGENUMS", SqlDbType.Decimal);
+            PARA.Precision = 18;
+            PARA.Scale = 4;
+            PARA.Value = PACKAGENUMS;
+        }
+
+        /// <summary>
+        /// 新增，品號已存在時不新增，回傳新增筆數
+        /// </summary>
+        public int ADD_PACKAGEMB001(string MB001, string MB002, decimal PACKAGENUMS)
+        {
+            using (SqlConnection CONN = new SqlConnection(GET_CONNECTIONSTRING()))
+            using (SqlCommand CMD = new SqlCommand(@"
+                                INSERT INTO [TKWAREHOUSE].[dbo].[PACKAGEMB001]
+                                ([MB001],[MB002],[PACKAGENUMS])
+                                SELECT @MB001,@MB002,@PACKAGENUMS
+                                WHERE NOT EXISTS
+                                (
+                                SELECT 1 FROM [TKWAREHOUSE].[dbo].[PACKAGEMB001] WITH (UPDLOCK,HOLDLOCK)
+                                WHERE [MB001]=@MB001
+                                )
+                                ", CONN))
+            {
+                ADD_NVARCHAR(CMD, "@MB001", MB001);
+                ADD_NVARCHAR(CMD, "@MB002", MB002);
+                ADD_PACKAGENUMS(CMD, PACKAGENUMS);
+                CONN.Open();
+
+                return CMD.ExecuteNonQuery();
+            }
+        }
+
+        //用選取時的原值找資料，只處理選取的那一筆
+        private const string WHERE_OLD_PACKAGEMB001 = @"
+                                WHERE ISNULL([MB001],'')=@OLD_MB001
+                                AND ISNULL([MB002],'')=@OLD_MB002
+                                AND ([PACKAGENUMS]=@OLD_PACKAGENUMS OR ([PACKAGENUMS] IS NULL AND @OLD_PACKAGENUMS IS NULL))
+                                ";
+
+        private static void ADD_OLD_PACKAGEMB001(SqlCommand CMD, DataRow OLD)
+        {
+            ADD_NVARCHAR(CMD, "@OLD_MB001", OLD["品號"].ToString());
+            ADD_NVARCHAR(CMD, "@OLD_MB002", OLD["品名"].ToString());
+            //用讀出來的原型別比對
+            CMD.Parameters.AddWithValue("@OLD_PACKAGENUMS", OLD["包重量"]);
+        }
+
+        /// <summary>
+        /// 修改，改成別筆已使用的品號時不修改，回傳修改筆數
+        /// </summary>
+        public int UPDATE_PACKAGEMB001(DataRow OLD, string MB001, string MB002, decimal PACKAGENUMS)
+        {
+            using (SqlConnection CONN = new SqlConnection(GET_CONNECTIONSTRING()))
+            using (SqlCommand CMD = new SqlCommand(@"
+                                UPDATE TOP (1) [TKWAREHOUSE].[dbo].[PACKAGEMB001]
+                                SET [MB001]=@MB001
+                                ,[MB002]=@MB002
+                                ,[PACKAGENUMS]=@PACKAGENUMS
+                                " + WHERE_OLD_PACKAGEMB001 + @"
+                                AND (@MB001=@OLD_MB001 OR NOT EXISTS
+                                (
+                                SELECT 1 FROM [TKWAREHOUSE].[dbo].[PACKAGEMB001] AS P WITH (UPDLOCK,HOLDLOCK)
+                                WHERE P.[MB001]=@MB001
+                                ))
+                                ", CONN))
+            {
+                ADD_NVARCHAR(CMD, "@MB001", MB001);
+                ADD_NVARCHAR(CMD, "@MB002", MB002);
+                ADD_PACKAGENUMS(CMD, PACKAGENUMS);
+                ADD_OLD_PACKAGEMB001(CMD, OLD);
+                CONN.Open();
+
+                return CMD.ExecuteNonQuery();
+            }
+        }
+
+        /// <summary>
+        /// 刪除選取的那一筆，回傳刪除筆數
+        /// </summary>
+        public int DELETE_PACKAGEMB001(DataRow OLD)
+        {
+            using (SqlConnection CONN = new SqlConnection(GET_CONNECTIONSTRING()))
+            using (SqlCommand CMD = new SqlCommand(@"
+                                DELETE TOP (1) FROM [TKWAREHOUSE].[dbo].[PACKAGEMB001]
+                                " + WHERE_OLD_PACKAGEMB001, CONN))
+            {
+                ADD_OLD_PACKAGEMB001(CMD, OLD);
+                CONN.Open();
+
+                return CMD.ExecuteNonQuery();
+            }
+        }
+
+        private void dataGridView2_SelectionChanged(object sender, EventArgs e)
+        {
+            DataRowView DRV = dataGridView2.SelectedRows.Count > 0 ? dataGridView2.SelectedRows[0].DataBoundItem as DataRowView : null;
+
+            SET_PACKAGEMB001(DRV == null ? null : DRV.Row);
+        }
+
+        private void textBox7_Leave(object sender, EventArgs e)
+        {
+            //品號有改才帶品名
+            string MB001 = textBox7.Text.Trim();
+            if (MB001 == LAST_PACKAGE_MB001)
+            {
+                return;
+            }
+
+            try
+            {
+                textBox8.Text = "";
+                textBox8.Text = MB001 == "" ? "" : FIND_INVMB_MB002(MB001);
+                LAST_PACKAGE_MB001 = MB001;
             }
             catch (Exception EX)
             {
@@ -929,6 +1183,121 @@ namespace TKWAREHOUSE
         {
             CLEAR_MERGEMB001();
             textBox2.Focus();
+        }
+
+        //包重量-查詢
+        private void button8_Click(object sender, EventArgs e)
+        {
+            try
+            {
+                SEARCH_PACKAGEMB001(textBox6.Text.Trim());
+            }
+            catch (Exception EX)
+            {
+                MessageBox.Show("查詢失敗：" + EX.Message);
+            }
+        }
+
+        //包重量-新增
+        private void button9_Click(object sender, EventArgs e)
+        {
+            try
+            {
+                decimal PACKAGENUMS;
+                if (!CHECK_PACKAGEMB001(out PACKAGENUMS))
+                {
+                    return;
+                }
+
+                string MB001 = textBox7.Text.Trim();
+
+                if (ADD_PACKAGEMB001(MB001, textBox8.Text.Trim(), PACKAGENUMS) == 0)
+                {
+                    MessageBox.Show("品號 " + MB001 + " 已經設定過，請改用修改");
+                    return;
+                }
+
+                textBox6.Text = "";
+                SEARCH_PACKAGEMB001("");
+                SELECT_PACKAGEMB001(MB001);
+                MessageBox.Show("新增完成");
+            }
+            catch (Exception EX)
+            {
+                MessageBox.Show("新增失敗：" + EX.Message);
+            }
+        }
+
+        //包重量-修改
+        private void button10_Click(object sender, EventArgs e)
+        {
+            if (PACKAGEMB001_ROW == null)
+            {
+                MessageBox.Show("請先選取要修改的資料");
+                return;
+            }
+
+            try
+            {
+                decimal PACKAGENUMS;
+                if (!CHECK_PACKAGEMB001(out PACKAGENUMS))
+                {
+                    return;
+                }
+
+                string MB001 = textBox7.Text.Trim();
+
+                if (UPDATE_PACKAGEMB001(PACKAGEMB001_ROW, MB001, textBox8.Text.Trim(), PACKAGENUMS) == 0)
+                {
+                    MessageBox.Show("沒有修改：品號 " + MB001 + " 已經設定過，或資料已被其他人異動，請重新查詢");
+                    return;
+                }
+
+                textBox6.Text = "";
+                SEARCH_PACKAGEMB001("");
+                SELECT_PACKAGEMB001(MB001);
+                MessageBox.Show("修改完成");
+            }
+            catch (Exception EX)
+            {
+                MessageBox.Show("修改失敗：" + EX.Message);
+            }
+        }
+
+        //包重量-刪除
+        private void button11_Click(object sender, EventArgs e)
+        {
+            if (PACKAGEMB001_ROW == null)
+            {
+                MessageBox.Show("請先選取要刪除的資料");
+                return;
+            }
+
+            string MESSAGE = "確定要刪除？\r\n" + PACKAGEMB001_ROW["品號"] + " " + PACKAGEMB001_ROW["品名"]
+                + "\r\n包重量：" + FORMAT_PACKAGENUMS(PACKAGEMB001_ROW["包重量"]);
+            if (MessageBox.Show(MESSAGE, "刪除", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+            {
+                return;
+            }
+
+            try
+            {
+                int COUNT = DELETE_PACKAGEMB001(PACKAGEMB001_ROW);
+
+                SEARCH_PACKAGEMB001(textBox6.Text.Trim());
+                MessageBox.Show(COUNT == 0 ? "沒有刪除：資料已被其他人異動，已重新查詢" : "刪除完成");
+            }
+            catch (Exception EX)
+            {
+                MessageBox.Show("刪除失敗：" + EX.Message);
+            }
+        }
+
+        //包重量-清除
+        private void button12_Click(object sender, EventArgs e)
+        {
+            CLEAR_PACKAGEMB001();
+            textBox7.Focus();
         }
         #endregion
 
